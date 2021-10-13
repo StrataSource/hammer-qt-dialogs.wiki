@@ -1,6 +1,6 @@
 The following code is used to create a presentable Material (`.vmt`) Preview as a Qt `QImage` using standard Source Engine interfaces.
 ```
-QImage GetMaterialPreview( const QString &material )
+QImage *GetMaterialPreview( const QString &material )
 {
 	// Look for the requested material to preview
 	IMaterial *pMaterial = g_pMaterialSystem->FindMaterial( material.c_str(), TEXTURE_GROUP_OTHER );
@@ -9,39 +9,24 @@ QImage GetMaterialPreview( const QString &material )
 	
 	int width = 0;
 	int height = 0;
-	ImageFormat format = IMAGE_FORMAT_UNKNOWN;
-	bool translucent = false;
 
-	// Get some info to allocate memory for the preview image
-	if ( pMaterial->GetPreviewImageProperties( &width, &height, &format, &translucent ) != MATERIAL_PREVIEW_IMAGE_OK )
-		return QImage( { 0, 0 }, QImage::Format::Format_Unknown );
+	// Get dimensions of the image to query required memory
+	if ( pMaterial->GetPreviewImageProperties( &width, &height, nullptr, nullptr ) != MATERIAL_PREVIEW_IMAGE_OK )
+		return nullptr;
 
-	int bytes = ImageLoader::GetMemRequired( width, height, format, false );
-	unsigned char *data = new unsigned char[bytes];
+	// Query required memory
+	int bytes = ImageLoader::GetMemRequired( width, height, IMAGE_FORMAT_RGB888, false );
 
-	if ( pMaterial->GetPreviewImage( data, width, height, format ) != MATERIAL_PREVIEW_IMAGE_OK )
-		return QImage( { 0, 0 }, QImage::Format::Format_Unknown );
-	
-	// If the pixel format isn't RGB888, convert to it so we can
-	// can guarantee Qt will accept it
-	if ( format != IMAGE_FORMAT_RGB888 )
-	{
-		// Determine how much memory is needed with the new pixel format
-		bytes = ImageLoader::GetMemRequired( width, height, format, false );
-		unsigned char *convertedData = new unsigned char[bytes];
+	unsigned char *pData = new unsigned char[bytes];
+	if ( pMaterial->GetPreviewImage( pData, width, height, IMAGE_FORMAT_RGB888 ) != MATERIAL_PREVIEW_IMAGE_OK )
+		return nullptr;
 
-		// Get the new image and delete the old data
-		ImageLoader::ConvertImageFormat( data, format, convertedData, IMAGE_FORMAT_RGB888, width, height );
-		delete[] data;
+	// Construct the QImage
+	QImage *pPreview = new QImage( QImage::fromData( pData, bytes, QImage::Format::Format_RGB888 ) );
 
-		// Update the old image
-		data = convertedData;
-		format = IMAGE_FORMAT_RGB888;
-	}
+	// Delete the now unused data
+	delete[] pData;
 
-	// Return the newly created image preview and cleanup the old data
-	QImage preview = QImage::fromData( data, bytes, QImage::Format::Format_RGB888 );
-	delete[] data;
 	return preview;
 }
 ```
